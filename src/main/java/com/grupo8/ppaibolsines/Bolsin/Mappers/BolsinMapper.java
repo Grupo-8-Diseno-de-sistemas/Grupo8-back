@@ -45,16 +45,17 @@ public class BolsinMapper {
                 cmDestino,
                 bolsin.getEstadoActual() != null ? bolsin.getEstadoActual().getNombre() : null,
                 bolsin.obtenerInformacionRemito().stream().map(remitoMapper::toResponse).toList(),
-                bolsin.getCambiosEstadoBolsin().stream().map(cambioEstadoBolsinMapper::toResponse).toList()
+                bolsin.getCambioEstado().stream().map(cambioEstadoBolsinMapper::toResponse).toList()
         );
     }
 
     private LocalDate buscarFechaEnvio(Bolsin bolsin) {
-        return bolsin.getCambiosEstadoBolsin().stream()
-                .filter(cambio -> cambio.getEstado() != null && cambio.getEstado().esEnviado())
-                .map(CambioEstadoBolsin::getFechaHorainicio)
+        return bolsin.getCambioEstado().stream()
+                .filter(CambioEstadoBolsin::sosEnviado)
+                .map(CambioEstadoBolsin::getFechaHoraInicio)
+                .filter(fecha -> fecha != null)
                 .map(fecha -> fecha.toLocalDate())
                 .findFirst()
-                .orElse(null);
+                .orElse(bolsin.getFecha());
     }
 }

@@ -7,12 +7,12 @@ import com.grupo8.ppaibolsines.Shared.Controllers.response.CambioEstadoResponse;
 public class CambioEstadoBolsinMapper {
 
     public CambioEstadoResponse toResponse(CambioEstadoBolsin cambioEstadoBolsin) {
-        Empleado empleado = cambioEstadoBolsin.getEmpleadoResponsable();
+        Empleado empleado = cambioEstadoBolsin.getResponsableCE();
         String nombreCompleto = empleado != null ? empleado.getNombre() + " " + empleado.getApellido() : null;
 
         return new CambioEstadoResponse(
-                cambioEstadoBolsin.getFechaHorainicio(),
-                cambioEstadoBolsin.getEstado().getNombre(),
+                cambioEstadoBolsin.getFechaHoraInicio(),
+                cambioEstadoBolsin.getEstado() != null ? cambioEstadoBolsin.getEstado().getNombre() : null,
                 nombreCompleto
         );
     }

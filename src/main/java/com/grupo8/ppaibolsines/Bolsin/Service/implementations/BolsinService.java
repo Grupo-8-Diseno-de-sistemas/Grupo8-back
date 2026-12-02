@@ -21,10 +21,13 @@ public class BolsinService implements IBolsinService {
 
     @Override
     public List<Bolsin> buscarConEstadoEnviado(ComisionMedica cmDestino, String numeroPrecinto, ComisionMedica cmOrigen) {
+        String filtroPrecinto = numeroPrecinto != null ? numeroPrecinto.trim().toLowerCase() : null;
+
         return bolsinRepository.findByCmDestino(cmDestino).stream()
                 .filter(Bolsin::sosEnviado)
-                .filter(bolsin -> numeroPrecinto == null || numeroPrecinto.isBlank()
-                        || numeroPrecinto.equalsIgnoreCase(bolsin.getNumeroPrecinto()))
+                .filter(bolsin -> filtroPrecinto == null || filtroPrecinto.isBlank()
+                        || (bolsin.getNumeroPrecinto() != null
+                        && bolsin.getNumeroPrecinto().toLowerCase().contains(filtroPrecinto)))
                 .filter(bolsin -> cmOrigen == null || bolsin.esTuCMOrigen(cmOrigen))
                 .toList();
     }

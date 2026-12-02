@@ -9,4 +9,6 @@ import java.util.List;
 public interface IBolsinRepository extends JpaRepository<Bolsin, Long> {
 
     List<Bolsin> findByCmDestino(ComisionMedica cmDestino);
+
+    List<Bolsin> findByCmDestinoId(Long cmDestinoId);
 }

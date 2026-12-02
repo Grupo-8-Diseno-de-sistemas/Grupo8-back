@@ -1,99 +1,95 @@
 package com.grupo8.ppaibolsines.GestorRegBolsin.Service.implementations;
 
 import com.grupo8.ppaibolsines.Bolsin.Data.Model.Bolsin;
-import com.grupo8.ppaibolsines.Bolsin.Service.interfaces.IBolsinService;
+import com.grupo8.ppaibolsines.Bolsin.Repository.IBolsinRepository;
 import com.grupo8.ppaibolsines.ComisionMedica.Data.Model.ComisionMedica;
+import com.grupo8.ppaibolsines.ComisionMedica.Repository.IComisionMedicaRepository;
+import com.grupo8.ppaibolsines.DetalleRemito.Data.Model.DetalleRemito;
 import com.grupo8.ppaibolsines.Empleado.Data.Model.Empleado;
-import com.grupo8.ppaibolsines.Estado.Data.Model.Estado;
-import com.grupo8.ppaibolsines.Estado.Service.interfaces.IEstadoService;
 import com.grupo8.ppaibolsines.GestorRegBolsin.Service.interfaces.IGestorRegBolsin;
 import com.grupo8.ppaibolsines.Remito.Data.Model.Remito;
 import com.grupo8.ppaibolsines.Sesion.Data.Model.Sesion;
+import com.grupo8.ppaibolsines.Sesion.Repository.ISesionRepository;
 import com.grupo8.ppaibolsines.Usuario.Data.Model.Usuario;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Service
 public class GestorRegBolsin implements IGestorRegBolsin {
 
-    private final IBolsinService bolsinService;
-    private final IEstadoService estadoService;
+    private static final Logger log = LoggerFactory.getLogger(GestorRegBolsin.class);
 
-    private LocalDateTime fechaHoraActual;
-    private Empleado empleadoLogueado;
-    private ComisionMedica cmDeEmpleadoLogueado;
-    private Bolsin seleccionadoBolsin;
-    private Integer seleccionadaOpcionRecepcion;
-    private List<Bolsin> listBolsinesEnviados;
+    private final IBolsinRepository bolsinRepository;
+    private final ISesionRepository sesionRepository;
+    private final IComisionMedicaRepository comisionMedicaRepository;
 
-    public GestorRegBolsin(IBolsinService bolsinService, IEstadoService estadoService) {
-        this.bolsinService = bolsinService;
-        this.estadoService = estadoService;
+    @Autowired
+    public GestorRegBolsin(IBolsinRepository bolsinRepository,
+                           ISesionRepository sesionRepository,
+                           IComisionMedicaRepository comisionMedicaRepository) {
+        this.bolsinRepository = bolsinRepository;
+        this.sesionRepository = sesionRepository;
+        this.comisionMedicaRepository = comisionMedicaRepository;
     }
 
     @Override
-    public List<Bolsin> registrarRecepcionBolsin(Sesion sesion, String numeroPrecinto, ComisionMedica cmOrigen) {
-        buscarCMDeUsuarioLogueado(sesion);
-        return buscarBolsinesConEstadoEnviado(this.cmDeEmpleadoLogueado, numeroPrecinto, cmOrigen);
+    @Transactional(readOnly = true)
+    public List<Bolsin> registrarRecepcionBolsin(Long sesionId, String numeroPrecinto, Long cmOrigenId) {
+        Sesion sesion = buscarSesionPorId(sesionId);
+        ComisionMedica cmDestino = buscarCMDeUsuarioLogueado(sesion);
+        ComisionMedica cmOrigen = cmOrigenId != null ? buscarComisionPorId(cmOrigenId) : null;
+        return buscarBolsinesConEstadoEnviado(cmDestino, numeroPrecinto, cmOrigen);
     }
 
     @Override
     public ComisionMedica buscarCMDeUsuarioLogueado(Sesion sesion) {
         Usuario usuario = sesion.obtenerUsuarioLogueado();
-        this.empleadoLogueado = usuario.obtenerEmpleadoLogueado();
-        this.cmDeEmpleadoLogueado = this.empleadoLogueado.getCM();
-        return this.cmDeEmpleadoLogueado;
+        Empleado empleado = usuario.obtenerEmpleadoLogueado();
+        return empleado.getCM();
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Bolsin> buscarBolsinesConEstadoEnviado(Long cmDestinoId, String numeroPrecinto, Long cmOrigenId) {
+        ComisionMedica cmDestino = buscarComisionPorId(cmDestinoId);
+        ComisionMedica cmOrigen = cmOrigenId != null ? buscarComisionPorId(cmOrigenId) : null;
+        return buscarBolsinesConEstadoEnviado(cmDestino, numeroPrecinto, cmOrigen);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Bolsin> buscarBolsinesConEstadoEnviado(ComisionMedica cmDestino, String numeroPrecinto, ComisionMedica cmOrigen) {
-        this.listBolsinesEnviados = bolsinService.buscarConEstadoEnviado(cmDestino, numeroPrecinto, cmOrigen);
-        return this.listBolsinesEnviados;
+        String filtroPrecinto = numeroPrecinto != null ? numeroPrecinto.trim().toLowerCase() : null;
+
+        List<Bolsin> bolsines = bolsinRepository.findByCmDestino(cmDestino).stream()
+                .filter(Bolsin::sosEnviado)
+                .filter(bolsin -> filtroPrecinto == null || filtroPrecinto.isBlank()
+                        || (bolsin.getNumeroPrecinto() != null
+                        && bolsin.getNumeroPrecinto().toLowerCase().contains(filtroPrecinto)))
+                .filter(bolsin -> cmOrigen == null || bolsin.esTuCMOrigen(cmOrigen))
+                .toList();
+
+        bolsines.forEach(b -> b.getCambioEstado().size());
+        return bolsines;
     }
 
     @Override
-    public Bolsin tomarSeleccionBolsin(Long idBolsin) {
-        this.seleccionadoBolsin = bolsinService.buscarPorId(idBolsin);
-        return this.seleccionadoBolsin;
+    @Transactional(readOnly = true)
+    public Bolsin tomarSeleccionBolsin(Long bolsinId) {
+        Bolsin bolsin = buscarBolsinPorId(bolsinId);
+        inicializarDetalle(bolsin);
+        return bolsin;
     }
 
     @Override
-    public List<Remito> buscarRemitoBolsin() {
-        return this.seleccionadoBolsin.obtenerInformacionRemito();
-    }
-
-    @Override
-    public void tomarSeleccionOpcRecepcion(int opcion) {
-        this.seleccionadaOpcionRecepcion = opcion;
-    }
-
-    @Override
-    public void tomarSeleccionConfirmacion(boolean confirmado) {
-        if (!confirmado) {
-            throw new IllegalStateException("El Encargado de Bolsines no confirmó la opción de recepción seleccionada");
-        }
-        actualizarEstados();
-    }
-
-    @Override
-    public void actualizarEstados() {
-        Estado estadoBolsin = buscarEstadoParaAsignarBolsin();
-        this.fechaHoraActual = buscarFechaYHoraActual();
-        asignarEstadoBolsin(estadoBolsin);
-
-        Estado estadoRemito = buscarEstadoParaAsignarRemito();
-        asignarEstadoRemito(estadoRemito);
-
-        Estado estadoDocumentacion = buscarEstadoParaAsignarDocumentacion();
-        asignarEstadoDocumentacion(estadoDocumentacion);
-    }
-
-    @Override
-    public Estado buscarEstadoParaAsignarBolsin() {
-        return estadoService.buscarPorAmbito("Bolsin").stream()
-                .filter(Estado::esRecibidoEnCMDestino)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No existe un Estado de ámbito Bolsin para Recibido en CM Destino"));
+    public List<Remito> buscarRemitoBolsin(Bolsin bolsin) {
+        return bolsin.obtenerInformacionRemito();
     }
 
     @Override
@@ -102,48 +98,64 @@ public class GestorRegBolsin implements IGestorRegBolsin {
     }
 
     @Override
-    public void asignarEstadoBolsin(Estado estado) {
-        this.seleccionadoBolsin.asignarEstado(estado, this.empleadoLogueado);
+    @Transactional
+    public Bolsin tomarSeleccionConfirmacion(Long bolsinId, Long sesionId, int opcion) {
+        if (opcion != 1) {
+            throw new IllegalStateException(
+                    "La opción " + opcion + " no está implementada en esta iteración del CU (solo opción 1)."
+            );
+        }
+
+        Sesion sesion = buscarSesionPorId(sesionId);
+        Empleado empleadoLogueado = sesion.obtenerUsuarioLogueado().obtenerEmpleadoLogueado();
+        Bolsin bolsin = buscarBolsinPorId(bolsinId);
+
+        LocalDateTime fechaHoraActual = buscarFechaYHoraActual();
+        bolsin.recibirEnCMDestino(fechaHoraActual, empleadoLogueado);
+
+        llamarCU29(bolsin);
+        Bolsin guardado = finCU(bolsin);
+        inicializarDetalle(guardado);
+        return guardado;
     }
 
     @Override
-    public Estado buscarEstadoParaAsignarRemito() {
-        return estadoService.buscarPorAmbito("Remito").stream()
-                .filter(Estado::esRecibidoYAceptado)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No existe un Estado de ámbito Remito para Recibido y Aceptado"));
+    public String llamarCU29(Bolsin bolsin) {
+        String cmOrigen = bolsin.obtenerCMOrigen() != null ? bolsin.obtenerCMOrigen().getNombre() : "CM Origen";
+        String aviso = "CU 29 - Notificación enviada a " + cmOrigen
+                + " informando la recepción del bolsín con precinto " + bolsin.getNroPrecinto() + ".";
+        log.info(aviso);
+        return aviso;
     }
 
     @Override
-    public void asignarEstadoRemito(Estado estado) {
-        this.seleccionadoBolsin.asignarEstadoARemito(estado);
+    public Bolsin finCU(Bolsin bolsin) {
+        return bolsinRepository.saveAndFlush(bolsin);
     }
 
-    @Override
-    public Estado buscarEstadoParaAsignarDocumentacion() {
-        return estadoService.buscarPorAmbito("Documentacion").stream()
-                .filter(Estado::esRecibidaYAceptada)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No existe un Estado de ámbito Documentacion para Recibida y Aceptada"));
+    private Bolsin buscarBolsinPorId(Long bolsinId) {
+        return bolsinRepository.findById(bolsinId)
+                .orElseThrow(() -> new IllegalArgumentException("No existe el bolsín con id " + bolsinId));
     }
 
-    @Override
-    public void asignarEstadoDocumentacion(Estado estado) {
-        this.seleccionadoBolsin.asignarEstadoADocumentacion(estado, this.empleadoLogueado);
+    private Sesion buscarSesionPorId(Long sesionId) {
+        return sesionRepository.findById(sesionId)
+                .orElseThrow(() -> new IllegalArgumentException("No existe la sesión con id " + sesionId));
     }
 
-    @Override
-    public void llamarCU29() {
-        // CU 29 - Notificar recepción de bolsín: fuera del alcance de esta iteración (flujo básico).
+    private ComisionMedica buscarComisionPorId(Long comisionId) {
+        return comisionMedicaRepository.findById(comisionId)
+                .orElseThrow(() -> new IllegalArgumentException("No existe la comisión médica con id " + comisionId));
     }
 
-    @Override
-    public void FinCU() {
-        bolsinService.guardar(this.seleccionadoBolsin);
-    }
-
-    @Override
-    public Bolsin getSeleccionadoBolsin() {
-        return this.seleccionadoBolsin;
+    private void inicializarDetalle(Bolsin bolsin) {
+        bolsin.getCambioEstado().size();
+        for (Remito remito : bolsin.obtenerInformacionRemito()) {
+            for (DetalleRemito detalle : remito.getDetalleRemito()) {
+                if (detalle.getDocumentacion() != null) {
+                    detalle.getDocumentacion().getCambioEstadoDoc().size();
+                }
+            }
+        }
     }
 }

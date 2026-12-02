@@ -10,7 +10,14 @@ import java.util.List;
 
 public interface IPantallaRegBolsin {
 
-    ResponseEntity<List<BolsinResponse>> listarBolsinesEnviados(Long cmDestinoId, String precinto, Long cmOrigenId);
+    ResponseEntity<List<BolsinResponse>> listarBolsinesEnviados(
+            Long sesionId,
+            Long cmDestinoId,
+            String nroPrecinto,
+            String precinto,
+            Long cmOrigenId,
+            Long cmOrigen
+    );
 
     ResponseEntity<BolsinDetalleResponse> obtenerDetalleBolsin(Long idBolsin);
 

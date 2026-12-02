@@ -4,16 +4,10 @@ import com.grupo8.ppaibolsines.Bolsin.Controllers.response.BolsinDetalleResponse
 import com.grupo8.ppaibolsines.Bolsin.Controllers.response.BolsinResponse;
 import com.grupo8.ppaibolsines.Bolsin.Data.Model.Bolsin;
 import com.grupo8.ppaibolsines.Bolsin.Mappers.BolsinMapper;
-import com.grupo8.ppaibolsines.Bolsin.Service.interfaces.IBolsinService;
-import com.grupo8.ppaibolsines.ComisionMedica.Data.Model.ComisionMedica;
-import com.grupo8.ppaibolsines.ComisionMedica.Service.interfaces.IComisionMedicaService;
-import com.grupo8.ppaibolsines.Estado.Service.interfaces.IEstadoService;
-import com.grupo8.ppaibolsines.GestorRegBolsin.Service.implementations.GestorRegBolsin;
+import com.grupo8.ppaibolsines.GestorRegBolsin.Service.interfaces.IGestorRegBolsin;
 import com.grupo8.ppaibolsines.PantallaRegBolsin.Controllers.interfaces.IPantallaRegBolsin;
 import com.grupo8.ppaibolsines.PantallaRegBolsin.Controllers.request.RegistrarRecepcionRequest;
 import com.grupo8.ppaibolsines.PantallaRegBolsin.Controllers.response.RecepcionResponse;
-import com.grupo8.ppaibolsines.Sesion.Data.Model.Sesion;
-import com.grupo8.ppaibolsines.Sesion.Service.interfaces.ISesionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,36 +24,36 @@ import java.util.List;
 @RequestMapping("/api/bolsines")
 public class PantallaRegBolsin implements IPantallaRegBolsin {
 
-    private final IBolsinService bolsinService;
-    private final IEstadoService estadoService;
-    private final ISesionService sesionService;
-    private final IComisionMedicaService comisionMedicaService;
+    private final IGestorRegBolsin gestorRegBolsin;
     private final BolsinMapper bolsinMapper;
 
     @Autowired
-    public PantallaRegBolsin(IBolsinService bolsinService,
-                              IEstadoService estadoService,
-                              ISesionService sesionService,
-                              IComisionMedicaService comisionMedicaService) {
-        this.bolsinService = bolsinService;
-        this.estadoService = estadoService;
-        this.sesionService = sesionService;
-        this.comisionMedicaService = comisionMedicaService;
+    public PantallaRegBolsin(IGestorRegBolsin gestorRegBolsin) {
+        this.gestorRegBolsin = gestorRegBolsin;
         this.bolsinMapper = new BolsinMapper();
     }
 
     @Override
     @GetMapping
     public ResponseEntity<List<BolsinResponse>> listarBolsinesEnviados(
-            @RequestParam("cmDestino") Long cmDestinoId,
+            @RequestParam(value = "sesionId", required = false) Long sesionId,
+            @RequestParam(value = "cmDestino", required = false) Long cmDestinoId,
+            @RequestParam(value = "nroPrecinto", required = false) String nroPrecinto,
             @RequestParam(value = "precinto", required = false) String precinto,
-            @RequestParam(value = "cmOrigen", required = false) Long cmOrigenId) {
+            @RequestParam(value = "cmOrigenId", required = false) Long cmOrigenId,
+            @RequestParam(value = "cmOrigen", required = false) Long cmOrigen) {
 
-        ComisionMedica cmDestino = comisionMedicaService.buscarPorId(cmDestinoId);
-        ComisionMedica cmOrigen = cmOrigenId != null ? comisionMedicaService.buscarPorId(cmOrigenId) : null;
+        String precintoFiltro = nroPrecinto != null ? nroPrecinto : precinto;
+        Long cmOrigenFiltro = cmOrigenId != null ? cmOrigenId : cmOrigen;
 
-        GestorRegBolsin gestorRegBolsin = new GestorRegBolsin(bolsinService, estadoService);
-        List<Bolsin> bolsines = gestorRegBolsin.buscarBolsinesConEstadoEnviado(cmDestino, precinto, cmOrigen);
+        List<Bolsin> bolsines;
+        if (sesionId != null) {
+            bolsines = gestorRegBolsin.registrarRecepcionBolsin(sesionId, precintoFiltro, cmOrigenFiltro);
+        } else if (cmDestinoId != null) {
+            bolsines = gestorRegBolsin.buscarBolsinesConEstadoEnviado(cmDestinoId, precintoFiltro, cmOrigenFiltro);
+        } else {
+            throw new IllegalStateException("Debe especificar el parámetro 'sesionId' o 'cmDestino'.");
+        }
 
         return ResponseEntity.ok(bolsines.stream().map(bolsinMapper::toResponse).toList());
     }
@@ -67,36 +61,30 @@ public class PantallaRegBolsin implements IPantallaRegBolsin {
     @Override
     @GetMapping("/{id}")
     public ResponseEntity<BolsinDetalleResponse> obtenerDetalleBolsin(@PathVariable Long id) {
-        GestorRegBolsin gestorRegBolsin = new GestorRegBolsin(bolsinService, estadoService);
         Bolsin bolsin = gestorRegBolsin.tomarSeleccionBolsin(id);
-        gestorRegBolsin.buscarRemitoBolsin();
-
+        gestorRegBolsin.buscarRemitoBolsin(bolsin);
         return ResponseEntity.ok(bolsinMapper.toDetalleResponse(bolsin));
     }
 
     @Override
     @PutMapping("/{id}/recepcion")
-    public ResponseEntity<RecepcionResponse> registrarRecepcionBolsin(@PathVariable Long id,
-                                                                        @RequestBody RegistrarRecepcionRequest request) {
-        if (request.opcion() != 1) {
-            throw new IllegalStateException(
-                    "La opción " + request.opcion() + " no está implementada en esta iteración del CU (solo opción 1)");
+    public ResponseEntity<RecepcionResponse> registrarRecepcionBolsin(
+            @PathVariable Long id,
+            @RequestBody RegistrarRecepcionRequest request) {
+
+        if (request == null || request.sesionId() == null) {
+            throw new IllegalStateException("Debe informar la sesión activa del empleado.");
         }
 
-        Sesion sesion = sesionService.buscarPorId(request.sesionId());
-
-        GestorRegBolsin gestorRegBolsin = new GestorRegBolsin(bolsinService, estadoService);
-        gestorRegBolsin.buscarCMDeUsuarioLogueado(sesion);
-        Bolsin bolsin = gestorRegBolsin.tomarSeleccionBolsin(id);
-        gestorRegBolsin.buscarRemitoBolsin();
-        gestorRegBolsin.tomarSeleccionOpcRecepcion(request.opcion());
-        gestorRegBolsin.tomarSeleccionConfirmacion(true);
-        gestorRegBolsin.llamarCU29();
-        gestorRegBolsin.FinCU();
+        Bolsin bolsin = gestorRegBolsin.tomarSeleccionConfirmacion(id, request.sesionId(), request.opcion());
+        String cmOrigen = bolsin.obtenerCMOrigen() != null ? bolsin.obtenerCMOrigen().getNombre() : "CM Origen";
+        String notificacionCU29 = "CU 29 - Notificación enviada a " + cmOrigen
+                + " informando la recepción del bolsín con precinto " + bolsin.getNroPrecinto() + ".";
 
         RecepcionResponse response = new RecepcionResponse(
                 true,
-                "Recepción de bolsín registrada exitosamente",
+                "Recepción de bolsín registrada exitosamente.",
+                notificacionCU29,
                 bolsinMapper.toDetalleResponse(bolsin)
         );
         return ResponseEntity.ok(response);
