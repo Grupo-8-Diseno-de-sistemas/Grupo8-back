@@ -1,11 +1,12 @@
 package com.grupo8.ppaibolsines.Documentacion.Data.Model;
 
-import com.grupo8.ppaibolsines.CambioEstadoDocumentacion.Data.Model.CambioEstadoDocumentacion;
+import com.grupo8.ppaibolsines.CambioEstadoDoc.Data.Model.CambioEstadoDoc;
 import com.grupo8.ppaibolsines.Empleado.Data.Model.Empleado;
 import com.grupo8.ppaibolsines.Estado.Data.Model.Estado;
 import com.grupo8.ppaibolsines.TipoDocumento.Data.Model.TipoDocumento;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -40,9 +41,13 @@ public class Documentacion {
     @ManyToOne
     private TipoDocumento tipoDocumento;
 
+    @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinColumn(name = "estado_id")
+    private Estado estado;
+
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "documentacion_id")
-    private List<CambioEstadoDocumentacion> cambiosEstadoDocumentacion = new ArrayList<>();
+    private List<CambioEstadoDoc> cambioEstadoDoc = new ArrayList<>();
 
     public Documentacion(String asunto, LocalDate fechaPase, String numero, TipoDocumento tipoDocumento) {
         this.asunto = asunto;
@@ -51,55 +56,33 @@ public class Documentacion {
         this.tipoDocumento = tipoDocumento;
     }
 
-    public void remitar(Estado estado) {
-        asignarEstado(estado, null);
+    public Documentacion(String asunto, LocalDate fechaPase, String numero, TipoDocumento tipoDocumento, Estado estado) {
+        this.asunto = asunto;
+        this.fechaPase = fechaPase;
+        this.numero = numero;
+        this.tipoDocumento = tipoDocumento;
+        this.estado = estado;
     }
 
-    public void cancelar(Estado estado) {
-        asignarEstado(estado, null);
+    public void marcarRecibidaYAceptada(LocalDateTime fechaHoraActual, Empleado empleado) {
+        if (this.estado == null) {
+            throw new IllegalStateException("La documentación no tiene un estado actual asignado.");
+        }
+        this.estado.marcarRecibidaYAceptada(fechaHoraActual, empleado, this, this.cambioEstadoDoc);
     }
 
-    public void darDeBaja(Estado estado) {
-        asignarEstado(estado, null);
+    public void setEstado(Estado estado) {
+        this.estado = estado;
     }
 
-    public void enBolsinSaliente(Estado estado) {
-        asignarEstado(estado, null);
-    }
-
-    public void quitarDeBolsin(Estado estado, boolean seQuitaDocumentacion) {
-        if (seQuitaDocumentacion) {
-            asignarEstado(estado, null);
+    public void setCambioEstado(CambioEstadoDoc cambio) {
+        if (cambio != null) {
+            this.cambioEstadoDoc.add(cambio);
         }
     }
 
-    public void enviarBolsin(Estado estado) {
-        asignarEstado(estado, null);
-    }
-
-    public void rechazar(Estado estado, Empleado empleadoResponsable) {
-        asignarEstado(estado, empleadoResponsable);
-    }
-
-    public void redirigirDocumentacion(Estado estado, Empleado empleadoResponsable) {
-        asignarEstado(estado, empleadoResponsable);
-    }
-
-    public void aceptar(Estado estado, Empleado empleadoResponsable) {
-        asignarEstado(estado, empleadoResponsable);
-    }
-
-    public void noRecibir(Estado estado, Empleado empleadoResponsable) {
-        asignarEstado(estado, empleadoResponsable);
-    }
-
-    public void reenvioDocumentacion(Estado estado, Empleado empleadoResponsable) {
-        asignarEstado(estado, empleadoResponsable);
-    }
-
-    public void crearCE(Estado estado, Empleado empleadoResponsable) {
-        CambioEstadoDocumentacion cambioEstado = new CambioEstadoDocumentacion(LocalDateTime.now(), estado, empleadoResponsable);
-        this.cambiosEstadoDocumentacion.add(cambioEstado);
+    public Estado getEstadoActual() {
+        return this.estado;
     }
 
     public String getDatosDocumentacion() {
@@ -108,32 +91,5 @@ public class Documentacion {
 
     public String mostrarTipoDocumentacion() {
         return this.tipoDocumento != null ? this.tipoDocumento.getNombre() : null;
-    }
-
-    public void setEstado(Estado estado) {
-        CambioEstadoDocumentacion actual = buscarCambioEstadoActual();
-        if (actual != null) {
-            actual.setEstado(estado);
-        }
-    }
-
-    public void asignarEstado(Estado estado, Empleado empleadoResponsable) {
-        CambioEstadoDocumentacion actual = buscarCambioEstadoActual();
-        if (actual != null) {
-            actual.setFechaHoraFin(LocalDateTime.now());
-        }
-        crearCE(estado, empleadoResponsable);
-    }
-
-    public Estado getEstadoActual() {
-        CambioEstadoDocumentacion actual = buscarCambioEstadoActual();
-        return actual != null ? actual.getEstado() : null;
-    }
-
-    private CambioEstadoDocumentacion buscarCambioEstadoActual() {
-        return this.cambiosEstadoDocumentacion.stream()
-                .filter(CambioEstadoDocumentacion::sosActual)
-                .findFirst()
-                .orElse(null);
     }
 }

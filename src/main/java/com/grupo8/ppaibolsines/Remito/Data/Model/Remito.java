@@ -7,6 +7,7 @@ import com.grupo8.ppaibolsines.Empleado.Data.Model.Empleado;
 import com.grupo8.ppaibolsines.Estado.Data.Model.Estado;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -19,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,12 +41,13 @@ public class Remito {
     @ManyToOne
     private ComisionMedica cmOrigen;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinColumn(name = "estado_id")
     private Estado estado;
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "remito_id")
-    private List<DetalleRemito> detalleRemitos = new ArrayList<>();
+    private List<DetalleRemito> detalleRemito = new ArrayList<>();
 
     public Remito(String numero, LocalDate fecha, ComisionMedica cmOrigen) {
         this.numero = numero;
@@ -52,8 +55,32 @@ public class Remito {
         this.cmOrigen = cmOrigen;
     }
 
+    public Remito(String numero, LocalDate fecha, ComisionMedica cmOrigen, Estado estado) {
+        this.numero = numero;
+        this.fecha = fecha;
+        this.cmOrigen = cmOrigen;
+        this.estado = estado;
+    }
+
+    public void marcarRecibidoYAceptado() {
+        if (this.estado == null) {
+            throw new IllegalStateException("El remito no tiene un estado actual asignado.");
+        }
+        this.estado.marcarRecibidoYAceptado(this);
+    }
+
+    public void setEstado(Estado estado) {
+        this.estado = estado;
+    }
+
+    public void actualizarEstadoDoc(LocalDateTime fechaHoraActual, Empleado empleado) {
+        for (DetalleRemito detalle : this.detalleRemito) {
+            detalle.actualizarEstadoDoc(fechaHoraActual, empleado);
+        }
+    }
+
     public List<Documentacion> buscarDocumentacionIncluida() {
-        return this.detalleRemitos.stream()
+        return this.detalleRemito.stream()
                 .map(DetalleRemito::getDocumentacion)
                 .toList();
     }
@@ -67,7 +94,7 @@ public class Remito {
     }
 
     public void modificarDocumentacionIncluida(List<DetalleRemito> detalleRemitos) {
-        this.detalleRemitos = detalleRemitos;
+        this.detalleRemito = detalleRemitos;
     }
 
     public String mostrarInformacionRemito() {
@@ -75,7 +102,7 @@ public class Remito {
     }
 
     public boolean tenesEstaCMDestino(ComisionMedica comisionMedica) {
-        return this.detalleRemitos.stream()
+        return this.detalleRemito.stream()
                 .map(DetalleRemito::getAreaCMCDestino)
                 .filter(cm -> cm != null)
                 .anyMatch(cm -> cm.getId().equals(comisionMedica.getId()));
@@ -87,16 +114,6 @@ public class Remito {
     }
 
     public void tomarDocumentacion(DetalleRemito detalleRemito) {
-        this.detalleRemitos.add(detalleRemito);
-    }
-
-    public void asignarEstado(Estado estado) {
-        setEstado(estado);
-    }
-
-    public void actualizarEstadoDoc(Estado estado, Empleado empleadoResponsable) {
-        for (DetalleRemito detalleRemito : this.detalleRemitos) {
-            detalleRemito.actualizarEstadoDoc(estado, empleadoResponsable);
-        }
+        this.detalleRemito.add(detalleRemito);
     }
 }

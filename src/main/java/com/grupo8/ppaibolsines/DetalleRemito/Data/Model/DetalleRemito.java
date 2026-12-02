@@ -3,7 +3,7 @@ package com.grupo8.ppaibolsines.DetalleRemito.Data.Model;
 import com.grupo8.ppaibolsines.ComisionMedica.Data.Model.ComisionMedica;
 import com.grupo8.ppaibolsines.Documentacion.Data.Model.Documentacion;
 import com.grupo8.ppaibolsines.Empleado.Data.Model.Empleado;
-import com.grupo8.ppaibolsines.Estado.Data.Model.Estado;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,6 +13,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "detalle_remito")
@@ -28,7 +30,7 @@ public class DetalleRemito {
     @ManyToOne
     private ComisionMedica areaCMCDestino;
 
-    @ManyToOne
+    @ManyToOne(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private Documentacion documentacion;
 
     public DetalleRemito(ComisionMedica areaCMCDestino, Documentacion documentacion) {
@@ -36,12 +38,10 @@ public class DetalleRemito {
         this.documentacion = documentacion;
     }
 
-    public void aceptarDocumentacion(Estado estado, Empleado empleadoResponsable) {
-        this.documentacion.aceptar(estado, empleadoResponsable);
-    }
-
-    public void actualizarEstadoDoc(Estado estado, Empleado empleadoResponsable) {
-        this.documentacion.asignarEstado(estado, empleadoResponsable);
+    public void actualizarEstadoDoc(LocalDateTime fechaHoraActual, Empleado empleado) {
+        if (this.documentacion != null) {
+            this.documentacion.marcarRecibidaYAceptada(fechaHoraActual, empleado);
+        }
     }
 
     public String mostrarDocumentacion() {

@@ -7,6 +7,7 @@ import com.grupo8.ppaibolsines.Estado.Data.Model.Estado;
 import com.grupo8.ppaibolsines.Remito.Data.Model.Remito;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -18,6 +19,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,7 @@ public class Bolsin {
     private String numeroPrecinto;
     private String numeroBolsin;
     private Double peso;
+    private LocalDate fecha;
 
     @ManyToOne
     private ComisionMedica cmOrigen;
@@ -43,13 +46,17 @@ public class Bolsin {
     @ManyToOne
     private ComisionMedica cmDestino;
 
-    @OneToMany(cascade = CascadeType.ALL)
-    @JoinColumn(name = "bolsin_id")
-    private List<Remito> remitos = new ArrayList<>();
+    @ManyToOne(fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinColumn(name = "estado_id")
+    private Estado estado;
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "bolsin_id")
-    private List<CambioEstadoBolsin> cambiosEstadoBolsin = new ArrayList<>();
+    private List<Remito> remito = new ArrayList<>();
+
+    @OneToMany(cascade = CascadeType.ALL)
+    @JoinColumn(name = "bolsin_id")
+    private List<CambioEstadoBolsin> cambioEstado = new ArrayList<>();
 
     public Bolsin(String numeroPrecinto, String numeroBolsin, Double peso, ComisionMedica cmOrigen, ComisionMedica cmDestino) {
         this.numeroPrecinto = numeroPrecinto;
@@ -59,13 +66,43 @@ public class Bolsin {
         this.cmDestino = cmDestino;
     }
 
-    public void asociarRemito(Remito remito) {
-        this.remitos.add(remito);
+    public Bolsin(String numeroPrecinto, String numeroBolsin, Double peso, LocalDate fecha, ComisionMedica cmOrigen, ComisionMedica cmDestino, Estado estado) {
+        this.numeroPrecinto = numeroPrecinto;
+        this.numeroBolsin = numeroBolsin;
+        this.peso = peso;
+        this.fecha = fecha;
+        this.cmOrigen = cmOrigen;
+        this.cmDestino = cmDestino;
+        this.estado = estado;
     }
 
-    public void crearCEBolsin(Estado estado, Empleado empleadoResponsable) {
-        CambioEstadoBolsin cambioEstado = new CambioEstadoBolsin(LocalDateTime.now(), estado, empleadoResponsable);
-        this.cambiosEstadoBolsin.add(cambioEstado);
+    public void recibirEnCMDestino(LocalDateTime fechaHoraActual, Empleado empleado) {
+        if (this.estado == null) {
+            throw new IllegalStateException("El bolsín no tiene un estado actual asignado.");
+        }
+        this.estado.recibirEnCMDestino(fechaHoraActual, empleado, this, this.cambioEstado, this.remito);
+    }
+
+    public void setEstado(Estado estado) {
+        this.estado = estado;
+    }
+
+    public void setCambioEstado(CambioEstadoBolsin cambio) {
+        if (cambio != null) {
+            this.cambioEstado.add(cambio);
+        }
+    }
+
+    public boolean sosEnviado() {
+        return this.estado != null && this.estado.esEnviado();
+    }
+
+    public Estado getEstadoActual() {
+        return this.estado;
+    }
+
+    public void asociarRemito(Remito remito) {
+        this.remito.add(remito);
     }
 
     public ComisionMedica obtenerCMOrigen() {
@@ -90,52 +127,15 @@ public class Bolsin {
     }
 
     public List<Remito> obtenerInformacionRemito() {
-        return this.remitos;
+        return this.remito;
     }
 
     public void setDetalleBolsin(List<Remito> remitos) {
-        this.remitos = remitos;
-    }
-
-    public boolean sosEnviado() {
-        Estado estadoActual = getEstadoActual();
-        return estadoActual != null && estadoActual.esEnviado();
-    }
-
-    public void asignarEstado(Estado estado, Empleado empleadoResponsable) {
-        CambioEstadoBolsin actual = buscarCambioEstadoActual();
-        if (actual != null) {
-            actual.setFechaHoraFin(LocalDateTime.now());
-        }
-        crearCEBolsin(estado, empleadoResponsable);
-    }
-
-    public Estado getEstadoActual() {
-        CambioEstadoBolsin actual = buscarCambioEstadoActual();
-        return actual != null ? actual.getEstado() : null;
-    }
-
-    public void asignarEstadoARemito(Estado estado) {
-        for (Remito remito : this.remitos) {
-            remito.asignarEstado(estado);
-        }
-    }
-
-    public void asignarEstadoADocumentacion(Estado estado, Empleado empleadoResponsable) {
-        for (Remito remito : this.remitos) {
-            remito.actualizarEstadoDoc(estado, empleadoResponsable);
-        }
+        this.remito = remitos;
     }
 
     public boolean esTuCMDestino(ComisionMedica comisionMedica) {
         return this.cmDestino != null && comisionMedica != null
                 && this.cmDestino.getId().equals(comisionMedica.getId());
-    }
-
-    private CambioEstadoBolsin buscarCambioEstadoActual() {
-        return this.cambiosEstadoBolsin.stream()
-                .filter(CambioEstadoBolsin::sosActual)
-                .findFirst()
-                .orElse(null);
     }
 }
